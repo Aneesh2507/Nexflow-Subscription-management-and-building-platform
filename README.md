@@ -1,6 +1,6 @@
 # NexFlow — Subscription Management & Automated Billing Platform
 
-NexFlow is a full-stack SaaS **Subscription Management and Automated Billing Platform** built with **React 18 + TypeScript + Vite** on the frontend and **FastAPI + SQLAlchemy + Alembic** on the backend. It provides dedicated **Admin** and **Customer** portals for managing subscription plans, mid-cycle plan upgrades with daily proration, scheduled downgrades, automated GST invoicing, payment processing, refunds, PDF document exports, support tickets, and revenue analytics.
+NexFlow is a full-stack SaaS **Subscription Management and Automated Billing Platform** built with **React 18 + TypeScript + Vite** on the frontend and **FastAPI + SQLAlchemy + Alembic** on the backend. It provides role-based **Admin** and **Customer** portals for managing subscription plans, mid-cycle plan upgrades with daily proration, scheduled downgrades, automated GST invoicing, payment processing, refunds, client-side PDF exports, support tickets, and revenue analytics.
 
 ---
 
@@ -8,6 +8,7 @@ NexFlow is a full-stack SaaS **Subscription Management and Automated Billing Pla
 
 - [Key Features](#key-features)
 - [Tech Stack](#tech-stack)
+- [Subscription Tiers & Pricing](#subscription-tiers--pricing)
 - [Project Structure](#project-structure)
 - [Database Models](#database-models)
 - [API Overview](#api-overview)
@@ -22,26 +23,26 @@ NexFlow is a full-stack SaaS **Subscription Management and Automated Billing Pla
 
 ### Dual Role-Based Portals
 - **Admin Portal (`/admin/*`)**
-  - **Dashboard & Analytics**: Live KPI cards, revenue/MRR metrics, plan distribution, and financial reports (`/admin/dashboard`, `/admin/analytics`, `/admin/reports`).
+  - **Dashboard & Analytics**: Live KPI metrics, revenue/MRR insights, plan distribution, and financial summaries (`/admin/dashboard`, `/admin/analytics`, `/admin/reports`).
   - **Customer Lifecycle Management**: Customer directory and detail views with account **suspend**, **restore**, and **soft-delete** workflows (`/admin/customers`, `/admin/customers/:id`).
-  - **Plan & Subscription Oversight**: Manage subscription tiers (`Starter Tier`, `Pro Business`, `Enterprise Scale`) across Monthly, Quarterly, and Yearly cycles and monitor all active/canceled subscriptions.
-  - **Invoices, Payments & Calendar**: Full transaction ledger, invoice tracking, and an interactive **Payment Calendar** with monthly summaries and per-day payment breakdowns.
-  - **Support Desk**: Review customer support tickets, reply in message threads, and update ticket statuses.
+  - **Plan & Subscription Oversight**: Manage subscription tiers (`Starter Tier`, `Pro Business`, `Enterprise Scale`) across Monthly, Quarterly, and Yearly cycles and monitor active/canceled subscriptions.
+  - **Invoices, Payments & Payment Calendar**: Transaction ledger, invoice tracking, and an interactive **Payment Calendar** (`PaymentCalendar`) with monthly payment summaries and per-day payment detail modals.
+  - **Support Desk**: View customer support tickets, reply in threaded messages, and update ticket statuses.
 
 - **Customer Portal (`/customer/*`)**
   - **Dashboard & Billing Summary**: Overview of active subscription status, upcoming renewal dates, recent payments, and billing summary (`/customer/dashboard`, `/customer/billing-summary`).
-  - **Plan Catalog & Checkout**: Browse enabled tiers, compare billing cycles, preview calculated taxes/totals, and complete checkout (`/customer/plans`, `/customer/payment`).
+  - **Plan Catalog & Checkout**: Browse available plans, compare Monthly/Quarterly/Yearly pricing, preview calculated 10% GST totals, and complete checkout (`/customer/plans`, `/customer/payment`).
   - **Self-Service Subscription Changes**:
-    - **Upgrades**: Immediate mid-cycle upgrades using daily proration calculations.
+    - **Upgrades**: Mid-cycle upgrades with daily proration calculations.
     - **Downgrades**: Scheduled for the next billing cycle (`next_plan_id`).
-    - **Cancellations**: Cancel at period end (`cancel_at_period_end`) or immediate cancellation with unused-period refund support.
-  - **Invoices, Payments & Support**: View invoice line items, inspect payment history, download PDF documents, manage profile/address details, and open support tickets.
+    - **Cancellations**: Cancel at period end (`cancel_at_period_end`) or immediately with unused-period refund calculation.
+  - **Invoices, Payments & Support**: View invoice line items, inspect payment history, download PDF documents, manage profile/billing address details, and submit support tickets.
 
 ### Billing, Proration & Invoicing Engine
-- **Precision Money Math**: Uses Python `Decimal` with `ROUND_HALF_UP` rounding across proration, GST, and invoice calculations (`backend2/app/billing/proration.py`, `backend2/app/billing/invoicing.py`).
-- **Daily Mid-Cycle Proration**: Calculates unused credit from the current plan (`old_daily_rate * days_remaining`) and prorated charge for the new plan (`new_daily_rate * days_remaining`), producing itemized `proration_credit` and `proration_debit` line items.
-- **Automated Invoice Generation**: Generates unique invoice numbers (`INV-YYYYMM-XXXXXX`), attaches itemized `InvoiceLineItem` records (`plan_fee`, `proration_credit`, `proration_debit`, `usage`, `tax`), applies **10% GST**, and sets a 7-day due window.
-- **Mock Payment Gateway & Refunds**: Simulates payment outcomes (`PAY-*`), triggers webhook events (`EVT-*`) to synchronize invoice and subscription statuses (`backend2/app/services/billing_sync.py`), and calculates straight-line unused-period refunds (`backend2/app/services/refund_service.py`).
+- **Precision Decimal Math**: Uses Python `Decimal` with `ROUND_HALF_UP` rounding across proration, GST, and invoice calculations (`backend2/app/billing/proration.py`, `backend2/app/billing/invoicing.py`).
+- **Daily Mid-Cycle Proration**: Computes unused credit from the previous plan (`old_plan_daily_rate * days_remaining`) and prorated charge for the new plan (`new_plan_daily_rate * days_remaining`), producing itemized `proration_credit` and `proration_debit` entries.
+- **Automated Invoice Generation**: Generates unique invoice numbers (`INV-YYYYMM-XXXXXX`), persists itemized `InvoiceLineItem` records (`plan_fee`, `proration_credit`, `proration_debit`, `usage`, `tax`), applies **10% GST** (`DEFAULT_TAX_RATE = 0.10`), and assigns a 7-day due window.
+- **Mock Payment Gateway, Webhooks & Refunds**: Generates mock payment (`PAY-*`) and webhook event (`EVT-*`) IDs, dispatches payment webhooks to synchronize invoice and subscription statuses (`backend2/app/services/billing_sync.py`), and computes straight-line unused-period refunds (`backend2/app/services/refund_service.py`).
 
 ### Client-Side PDF Exports
 Generated directly in the browser using **jsPDF** and **jsPDF-AutoTable** (`frontend/src/utils/pdf/`):
@@ -52,11 +53,11 @@ Generated directly in the browser using **jsPDF** and **jsPDF-AutoTable** (`fron
 - **Admin Financial Reports** (`reportsPdf.ts`)
 
 ### Authentication & Security
-- **JWT Authentication & Token Revocation**: Stateless `HS256` JWTs (`PyJWT`) with `jti` tracking in the `revoked_tokens` table so logged-out tokens are rejected before expiry.
-- **Email Verification & Recovery**: 6-digit OTP registration verification, OTP resend, and tokenized password reset via SMTP STARTTLS (`backend2/app/auth/email.py`, plus `backend2/nodemailer_service.js`).
-- **OAuth 2.0**: Backend support for Google, Microsoft (Azure AD / Entra ID), and Apple Sign In (`backend2/app/auth/oauth.py`), with Google enabled in `frontend/src/config/authConfig.ts`.
-- **Rate Limiting**: In-process sliding-window rate limiters on login (`10/min`), registration (`5/hr`), OTP (`5/10min`), and password reset (`5/15min`) endpoints (`backend2/app/auth/rate_limit.py`).
-- **Account Status Enforcement**: `ACTIVE`, `SUSPENDED`, and `DELETED` states enforced across login and protected API routes.
+- **JWT Authentication & Token Revocation**: `HS256` JWT access tokens (`PyJWT` / `python-jose`) with `jti` tracking in `revoked_tokens` so logged-out tokens are rejected before natural expiry.
+- **Email Verification & Recovery**: 6-digit OTP registration verification, OTP resend, and tokenized password reset via SMTP (`backend2/app/auth/email.py`, plus `backend2/nodemailer_service.js`).
+- **OAuth 2.0**: Backend support for Google, Microsoft (Azure AD / Entra ID), and Apple Sign In (`backend2/app/auth/oauth.py`) with signed `itsdangerous` CSRF state cookies; Google OAuth is enabled by default in `frontend/src/config/authConfig.ts`.
+- **Rate Limiting**: In-process sliding-window rate limiters (`backend2/app/auth/rate_limit.py`) on login (`10/min`), registration (`5/hr`), OTP (`5/10min`), and password reset (`5/15min`).
+- **Account Status Enforcement**: `ACTIVE`, `SUSPENDED`, and `DELETED` states enforced across login and protected routes.
 
 ---
 
@@ -65,14 +66,26 @@ Generated directly in the browser using **jsPDF** and **jsPDF-AutoTable** (`fron
 ### Frontend (`frontend/`)
 - **Framework**: React 18, TypeScript 5, Vite 5
 - **Routing**: React Router v6 (`ProtectedRoute`, `AdminRoute`, `CustomerRoute`)
-- **Styling & UI**: Tailwind CSS 3, CSS theme variables (`light` / `dark`), Framer Motion, Lucide React
+- **Styling & UI**: Tailwind CSS 3, CSS custom properties (`light` / `dark` themes), Framer Motion, Lucide React
 - **PDF Generation**: `jspdf`, `jspdf-autotable`
 
 ### Backend (`backend2/`)
 - **Framework**: FastAPI, Uvicorn, Pydantic v2 & `pydantic-settings`
 - **ORM & Migrations**: SQLAlchemy 2.0, Alembic (PostgreSQL via `psycopg2-binary` or SQLite)
-- **Auth & Security**: `PyJWT`, `passlib` / `bcrypt`, `Authlib`, `itsdangerous`
+- **Auth & Security**: `PyJWT`, `python-jose`, `passlib` / `bcrypt`, `Authlib`, `itsdangerous`
 - **HTTP & Email**: `httpx`, `aiosmtplib` / Python `smtplib` (STARTTLS), optional Nodemailer helper (`nodemailer_service.js`)
+
+---
+
+## Subscription Tiers & Pricing
+
+Seeded in `backend2/app/routers/billing_routes.py` (`DEFAULT_PLANS_SEED`, currency `INR`, plus 10% GST at checkout/invoicing):
+
+| Plan | Code | Monthly | Quarterly | Yearly | Highlights |
+| :--- | :--- | ---: | ---: | ---: | :--- |
+| **Starter Tier** | `starter_tier` | ₹1,999.00 | ₹5,399.00 | ₹19,990.00 | Automated Invoicing & Tax, Standard Revenue Dashboards, Standard Webhook Triggers |
+| **Pro Business** *(Popular)* | `pro_business` | ₹4,999.00 | ₹13,499.00 | ₹49,990.00 | Advanced Revenue Analytics, Custom Payment Gateways, Webhook Integrations, Multi-currency Conversion |
+| **Enterprise Scale** | `enterprise_scale` | ₹14,999.00 | ₹40,499.00 | ₹1,49,990.00 | Dedicated Account Manager, Custom Database SLA (99.99%), Custom SAML & SSO, Custom Security Compliance |
 
 ---
 
@@ -84,7 +97,7 @@ Generated directly in the browser using **jsPDF** and **jsPDF-AutoTable** (`fron
 ├── .gitignore
 ├── backend2/
 │   ├── .env.example                 # Environment variable template
-│   ├── alembic.ini                  # Alembic migration config
+│   ├── alembic.ini                  # Alembic migration configuration
 │   ├── alembic/
 │   │   ├── env.py
 │   │   └── versions/                # Schema migrations (users, auth, tokens, billing, status)
@@ -161,7 +174,7 @@ Generated directly in the browser using **jsPDF** and **jsPDF-AutoTable** (`fron
         │   └── mockDataService.ts   # Plan defaults & localStorage helpers
         ├── types/                   # TypeScript interfaces for auth, billing, customer, invoice, payment, plan, ticket
         └── utils/
-            ├── formatters.ts        # INR currency & date formatters
+            ├── formatters.ts        # Currency & date formatters
             ├── storage.ts
             ├── validators.ts
             └── pdf/                 # jsPDF generators for invoices, receipts, history, statements & reports
@@ -177,7 +190,7 @@ Generated directly in the browser using **jsPDF** and **jsPDF-AutoTable** (`fron
 | `RevokedToken` | `revoked_tokens` | Invalidated JWT `jti` entries created on logout |
 | `Plan` | `plans` | Subscription tiers with monthly, quarterly, and yearly pricing (`INR` default) |
 | `Subscription` | `subscriptions` | Active/canceled/superseded user subscriptions, billing cycle, period dates, `next_plan_id`, and `cancel_at_period_end` |
-| `Invoice` | `invoices` | Cycle invoices (`INV-YYYYMM-XXXXXX`) with subtotal, 10% GST tax, total, status, and payment reference |
+| `Invoice` | `invoices` | Cycle invoices (`INV-YYYYMM-XXXXXX`) with subtotal, 10% GST tax, total, status, and `payment_reference` |
 | `InvoiceLineItem` | `invoice_line_items` | Line items for `plan_fee`, `proration_credit`, `proration_debit`, `usage`, and `tax` |
 | `Payment` | `payments` | Payment records (`PAY-*`), method, status, and failure reasons |
 | `Refund` | `refunds` | Refund transactions tied to payments, invoices, and unused period dates |
@@ -191,11 +204,11 @@ Generated directly in the browser using **jsPDF** and **jsPDF-AutoTable** (`fron
 Once the backend is running, interactive OpenAPI/Swagger documentation is available at `http://localhost:8000/docs`.
 
 ### Authentication & OAuth (`/auth`)
-- `POST /auth/register` — Register a customer account and send verification OTP
-- `POST /auth/verify-otp` / `POST /auth/resend-otp` — Verify or resend 6-digit email OTP
-- `POST /auth/login` — Authenticate and receive JWT access token
-- `POST /auth/logout` — Revoke active JWT token (`jti`)
-- `GET /auth/me` — Fetch authenticated user profile
+- `POST /auth/register` — Register a customer account and send a 6-digit verification OTP
+- `POST /auth/verify-otp` / `POST /auth/resend-otp` — Verify or resend email OTP
+- `POST /auth/login` — Authenticate and receive a JWT access token
+- `POST /auth/logout` — Revoke the active JWT token (`jti`)
+- `GET /auth/me` — Fetch the authenticated user profile
 - `PUT|PATCH /auth/profile`, `PUT /auth/profile/address` — Update user profile and billing address
 - `POST /auth/forgot-password` / `POST /auth/reset-password` — Email password reset flow
 - `GET /auth/google/login`, `/auth/microsoft/login`, `/auth/apple/login` (and callbacks) — OAuth 2.0 flows
@@ -253,14 +266,14 @@ cp .env.example .env
 Run migrations and start the FastAPI server:
 
 ```bash
-# Apply Alembic migrations (optional if using SQLite auto-creation, recommended for PostgreSQL)
+# Apply Alembic migrations (recommended for PostgreSQL)
 alembic upgrade head
 
 # Start the API server on port 8000
 uvicorn app.main:app --reload --port 8000
 ```
 
-> On startup, `backend2/app/main.py` initializes tables, runs `ensure_db_schema()`, seeds the default Admin account via `seed_admin()`, and logs SMTP configuration status.
+> On startup, `backend2/app/main.py` creates tables if missing, runs `ensure_db_schema()`, seeds the default Admin account via `seed_admin()`, and logs SMTP configuration diagnostics.
 
 ### 2. Frontend Setup (`frontend`)
 
@@ -291,7 +304,7 @@ Configure `backend2/.env` based on [`backend2/.env.example`](backend2/.env.examp
 | Variable | Description | Default / Example |
 | :--- | :--- | :--- |
 | `DATABASE_URL` | PostgreSQL or SQLite connection string | `postgresql://username:password@localhost:5432/subscription_db` |
-| `SECRET_KEY` | Secret key used to sign JWTs & session state | Replace with a strong random string |
+| `SECRET_KEY` | Secret key used to sign JWTs & OAuth state cookies | Replace with a strong random string |
 | `ALGORITHM` | JWT signing algorithm | `HS256` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | JWT expiration window | `60` |
 | `JWT_ISSUER` / `JWT_AUDIENCE` | JWT claims validation values | `subscription-management-api` / `subscription-management-frontend` |
@@ -319,7 +332,7 @@ Run from inside `backend2/`:
   ```bash
   python seed_admin.py
   ```
-- **Reset customer test data** (removes customer users, subscriptions, payments, invoices, refunds, notifications, and support tickets while preserving Admin account and plans):
+- **Reset customer test data** (removes customer users, subscriptions, payments, invoices, refunds, notifications, revoked tokens, and support tickets while preserving the Admin account and plans):
   ```bash
   python reset_db.py
   ```
